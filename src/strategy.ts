@@ -12,6 +12,7 @@ export interface IndicatorSettings {
   slowEma: number;
   rsiPeriod: number;
   atrPeriod: number;
+  trendSmaPeriod?: number;
 }
 
 export type IndicatorSeries = Array<number | null>;
@@ -21,6 +22,8 @@ export interface Indicators {
   slowEma: IndicatorSeries;
   rsi: IndicatorSeries;
   atr: IndicatorSeries;
+  trendSma?: IndicatorSeries;
+  close?: number[];
 }
 
 export function sma(values: number[], period: number): IndicatorSeries {
@@ -103,6 +106,9 @@ export function buildIndicators(
     slowEma: ema(closes, settings.slowEma),
     rsi: rsi(closes, settings.rsiPeriod),
     atr: atr(bars, settings.atrPeriod),
+    ...(settings.trendSmaPeriod !== undefined
+      ? { trendSma: sma(closes, settings.trendSmaPeriod), close: closes }
+      : {}),
   };
 }
 
@@ -122,11 +128,27 @@ function signalValues(
 export function entrySignal(indicators: Indicators, index: number): boolean {
   const values = signalValues(indicators, index);
   if (!values) return false;
-  return values.fast > values.slow && values.rsi >= 45 && values.rsi <= 68;
+  const trend = indicators.trendSma?.[index];
+  const close = indicators.close?.[index];
+  const trendLookback = 20;
+  const priorTrend = indicators.trendSma?.[index - trendLookback];
+  const hasRisingLongTermTrend =
+    !indicators.trendSma ||
+    (typeof trend === "number" &&
+      typeof close === "number" &&
+      typeof priorTrend === "number" &&
+      close > trend &&
+      trend > priorTrend);
+  return (
+    hasRisingLongTermTrend &&
+    values.fast > values.slow &&
+    values.rsi >= 45 &&
+    values.rsi <= 68
+  );
 }
 
 export function exitSignal(indicators: Indicators, index: number): boolean {
   const values = signalValues(indicators, index);
   if (!values) return false;
-  return values.fast < values.slow || values.rsi >= 74;
+  return values.fast < values.slow;
 }

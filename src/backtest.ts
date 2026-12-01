@@ -200,7 +200,7 @@ export function backtest(bars: Bar[], config: BacktestConfig) {
       entryFee: fee,
       quantity,
       cashBeforeEntry,
-      highestClose: bar.close,
+      highestClose: executionPrice,
       stop: executionPrice - stopDistance,
     };
   };
@@ -222,19 +222,24 @@ export function backtest(bars: Bar[], config: BacktestConfig) {
 
     const currentPosition = positionState.current;
     if (currentPosition) {
-      currentPosition.highestClose = Math.max(
-        currentPosition.highestClose,
-        bar.close,
-      );
-      const trailingStop =
-        currentPosition.highestClose -
-        (indicators.atr[i] ||
-          currentPosition.entryPrice - currentPosition.stop) *
-          config.atrStopMultiple;
-      currentPosition.stop = Math.max(currentPosition.stop, trailingStop);
       if (bar.low <= currentPosition.stop) {
         const gapAwareStop = Math.min(bar.open, currentPosition.stop);
         closePosition(bar, gapAwareStop, "atr_stop", i);
+      } else {
+        // A daily bar's stop can only use information available before its low.
+        // Raise the trailing stop after this bar closes, for the next bar.
+        currentPosition.highestClose = Math.max(
+          currentPosition.highestClose,
+          bar.close,
+        );
+        const currentAtr = indicators.atr[i];
+        const trailingAtr =
+          typeof currentAtr === "number" && currentAtr > 0
+            ? currentAtr
+            : currentPosition.entryPrice - currentPosition.stop;
+        const trailingStop =
+          currentPosition.highestClose - trailingAtr * config.atrStopMultiple;
+        currentPosition.stop = Math.max(currentPosition.stop, trailingStop);
       }
     }
 

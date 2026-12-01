@@ -2,10 +2,10 @@
   "assetClass": "stock",
   "platform": "alpaca_us_equity",
   "startingCapital": 10000,
-  "riskPerTrade": 0.01,
+  "riskPerTrade": 0.005,
   "maxPositionPct": 0.1,
-  "maxPortfolioPct": 0.95,
-  "maxOpenPositions": 10,
+  "maxPortfolioPct": 0.5,
+  "maxOpenPositions": 5,
   "atrStopMultiple": 2.5,
   "scanSymbols": [
     "AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA", "AVGO",
@@ -17,6 +17,7 @@
     "fastEma": 10,
     "slowEma": 30,
     "rsiPeriod": 14,
-    "atrPeriod": 14
+    "atrPeriod": 14,
+    "trendSmaPeriod": 200
   }
 }

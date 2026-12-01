@@ -63,7 +63,7 @@ The included sample is deliberately small and synthetic. It is a smoke test for 
 
 ## Automatic strategy execution
 
-The `auto-trade` command runs continuously and scans the `scanSymbols` candidate list in `config/default.json` every minute by default. During regular US market hours, it uses the latest quote as a provisional daily close when checking EMA/RSI signals; outside that session it uses the last completed close. ATR sizing and protective stops remain anchored to completed daily bars. Unfilled entry orders are canceled when their signal no longer qualifies or a materially stronger candidate appears. Pending sell limits are repriced downward to the current bid when needed to keep an exit marketable. When all position slots are occupied, the scanner compares eligible candidates with current holdings using the normalized fast/slow EMA spread and RSI fit; it exits the weakest holding when a candidate's score beats it by more than `rotationMinAdvantage` (default `0.25`). After that sell fills, a later cycle can enter the stronger candidate. Portfolio allocation is capped by `maxPortfolioPct` and `maxOpenPositions`; each position is capped by `maxPositionPct` and the ATR risk budget. The default list is an editable starter universe, not a recommendation. It uses account equity and broker buying power for sizing, and reserves capital for existing positions and open buy orders. The scanner retries after temporary API errors. Press Ctrl+C to stop. It uses the IEX bars and quotes already used by the bot; it does not call Alpaca's SIP-only most-active screener.
+The `auto-trade` command runs continuously and scans the `scanSymbols` candidate list in `config/default.json` every minute by default. Entries, exits, and candidate rankings use completed daily bars, while current quotes are used for order prices and broker stop management. Unfilled entry orders are canceled when the latest completed-bar signal no longer qualifies or a materially stronger candidate appears. Pending sell limits are repriced downward to the current bid when needed to keep an exit marketable. When all position slots are occupied, the scanner compares eligible candidates with current holdings using the normalized fast/slow EMA spread and RSI fit; it exits the weakest holding when a candidate's score beats it by more than `rotationMinAdvantage` (default `0.25`). After that sell fills, a later cycle can enter the stronger candidate. Portfolio allocation is capped by `maxPortfolioPct` and `maxOpenPositions`; each position is capped by `maxPositionPct` and the ATR risk budget. The default list is an editable starter universe, not a recommendation. It uses account equity and broker buying power for sizing, and reserves capital for existing positions and open buy orders. The scanner retries after temporary API errors. Press Ctrl+C to stop. It uses the IEX bars and quotes already used by the bot; it does not call Alpaca's SIP-only most-active screener.
 
 Preview mode does not submit orders:
 
@@ -102,13 +102,13 @@ Copy `config/default.json` and change:
 - `assetClass`: `stock` or `crypto`
 - `platform`: a fee profile from `src/fees.ts`
 - `startingCapital`: virtual starting cash in EUR
-- `riskPerTrade`: equity fraction at risk per position
+- `riskPerTrade`: equity fraction at risk per position (default `0.005`, or 0.5%)
 - `maxPositionPct`: maximum notional allocation
-- `maxPortfolioPct`: maximum fraction of equity allocated across all long positions
-- `maxOpenPositions`: maximum simultaneous positions, including pending entries
+- `maxPortfolioPct`: maximum fraction of equity allocated across all long positions (default `0.5`)
+- `maxOpenPositions`: maximum simultaneous positions, including pending entries (default `5`)
 - `rotationMinAdvantage`: minimum signal-score lead required to sell a weaker holding for a stronger candidate
 - `scanSymbols`: candidate stock symbols the strategy may choose among
-- `atrStopMultiple`, `slippageBps`, and indicator periods
+- `atrStopMultiple`, `slippageBps`, and indicator periods, including the default 200-day trend filter
 - `allowFractionalShares`: set `true` for fractional stock sizing when the chosen venue and instrument support it
 
 Example crypto config:
@@ -130,7 +130,7 @@ The default stock fee profile estimates zero commission for Alpaca US equities. 
 
 ## Strategy
 
-See [strategy.md](strategy.md) for the custom strategy, sizing rules, exit logic, assumptions, and validation checklist. In brief, it is a long-only daily trend-pullback system using 10/30 EMA, RSI(14), ATR(14), next-open execution, a volatility stop, and fee-aware position sizing.
+See [strategy.md](strategy.md) for the custom strategy, sizing rules, exit logic, assumptions, and validation checklist. In brief, it is a long-only daily trend system using a rising 200-day SMA filter, 10/30 EMA, RSI(14), ATR(14), next-open backtest execution, a volatility stop, and fee-aware position sizing.
 
 ## Limitations and next steps
 

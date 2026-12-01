@@ -301,24 +301,13 @@ async function getDailyHistory(
 async function getOpportunitySnapshot(
   symbol: string,
   settings: IndicatorSettings,
-  side: "BUY" | "SELL" = "BUY",
 ): Promise<{ eligible: boolean; score: number } | null> {
   const bars = await getDailyHistory(symbol);
   const today = newYorkDate(Date.now());
   const closedBars = bars.filter((bar) => bar.date < today);
   if (closedBars.length < 40) return null;
-  const latest = closedBars[closedBars.length - 1];
-  const price = isRegularSession()
-    ? (await getQuote(symbol, side)).referencePrice
-    : latest.close;
-  const live = indicatorsAtPrice(
-    closedBars,
-    bars.find((bar) => bar.date === today) || null,
-    settings,
-    price,
-    today,
-  );
-  const { indicators, index } = live;
+  const indicators = buildIndicators(closedBars, settings);
+  const index = closedBars.length - 1;
   const fast = indicators.fastEma[index];
   const slow = indicators.slowEma[index];
   const rsi = indicators.rsi[index];
@@ -335,35 +324,6 @@ async function getOpportunitySnapshot(
   return {
     eligible: entrySignal(indicators, index),
     score: trendStrength + rsiQuality * 0.25,
-  };
-}
-
-function indicatorsAtPrice(
-  closedBars: Bar[],
-  formingBar: Bar | null,
-  settings: IndicatorSettings,
-  price: number,
-  date: string,
-) {
-  const previousClose = closedBars[closedBars.length - 1].close;
-  const base = formingBar || {
-    date,
-    open: previousClose,
-    high: Math.max(previousClose, price),
-    low: Math.min(previousClose, price),
-    close: price,
-    volume: null,
-  };
-  const liveBar: Bar = {
-    ...base,
-    high: Math.max(base.high, price),
-    low: Math.min(base.low, price),
-    close: price,
-  };
-  const liveBars = [...closedBars, liveBar];
-  return {
-    indicators: buildIndicators(liveBars, settings),
-    index: liveBars.length - 1,
   };
 }
 
@@ -782,18 +742,10 @@ export async function runAutomaticOnce(
     const parentOrder = await getOrder(baseUrl, parentOrderId);
     const parentStatus = orderStatus(parentOrder);
     if (isActiveOrderStatus(parentStatus)) {
-      if (held === 0 && isRegularSession()) {
-        const quote = await getQuote(symbol, "BUY");
-        const liveSignals = indicatorsAtPrice(
-          closedBars,
-          bars.find((bar) => bar.date === today) || null,
-          config.indicators,
-          quote.referencePrice,
-          today,
-        );
-        const signalStillEligible = entrySignal(liveSignals.indicators, liveSignals.index);
+      if (held === 0) {
+        const signalStillEligible = entrySignal(indicators, index);
         const cancelReason = options.cancelPendingEntryReason ||
-          (!signalStillEligible ? "entry signal no longer qualifies at the live quote" : null);
+          (!signalStillEligible ? "latest completed daily entry signal no longer qualifies" : null);
         if (cancelReason) {
           if (!submit)
             return {
@@ -1074,13 +1026,6 @@ export async function runAutomaticOnce(
     const quote = isRegularSession()
       ? await getQuote(symbol, "SELL")
       : { bid: latest.close, ask: latest.close, referencePrice: latest.close, updatedAt: "" };
-    const liveSignals = indicatorsAtPrice(
-      closedBars,
-      bars.find((bar) => bar.date === today) || null,
-      config.indicators,
-      quote.referencePrice,
-      today,
-    );
     const currentAtr =
       typeof atr === "number" && Number.isFinite(atr) && atr > 0
         ? atr
@@ -1095,7 +1040,7 @@ export async function runAutomaticOnce(
 
     const nextStop = Number(Math.max(position.stopPrice, trailingStop).toFixed(2));
     const exitReason = options.forceExitReason ||
-      (exitSignal(liveSignals.indicators, liveSignals.index) ? "indicator exit" : null);
+      (exitSignal(indicators, index) ? "indicator exit" : null);
     const updateStopOrder = (renewStop || nextStop > position.stopPrice) && !exitReason;
     if (updateStopOrder) {
       if (nextStop <= 0 || nextStop >= quote.bid)
@@ -1215,14 +1160,7 @@ export async function runAutomaticOnce(
   const quote = isRegularSession()
     ? await getQuote(symbol, "BUY")
     : { bid: latest.close, ask: latest.close, referencePrice: latest.close, updatedAt: "" };
-  const liveSignals = indicatorsAtPrice(
-    closedBars,
-    bars.find((bar) => bar.date === today) || null,
-    config.indicators,
-    quote.referencePrice,
-    today,
-  );
-  if (!entrySignal(liveSignals.indicators, liveSignals.index) || typeof atr !== "number" || atr <= 0) {
+  if (!entrySignal(indicators, index) || typeof atr !== "number" || atr <= 0) {
     state.lastProcessedBar = latest.date;
     if (submit) saveState(statePath, state);
     return { symbol, bar: latest.date, action: "no entry signal", submit };
@@ -1439,7 +1377,7 @@ export async function runAutonomousCycle(
     const commitments: Array<{ symbol: string; score: number; kind: "holding" | "pending entry" }> = [];
     for (const symbol of manageableHeldSymbols.filter((heldSymbol) => !trackedStates.get(heldSymbol)?.exitOrderId)) {
       try {
-        const snapshot = await getOpportunitySnapshot(symbol, options.config.indicators, "SELL");
+        const snapshot = await getOpportunitySnapshot(symbol, options.config.indicators);
         if (snapshot) commitments.push({ symbol, score: snapshot.score, kind: "holding" });
       } catch (error) {
         decisions.push({

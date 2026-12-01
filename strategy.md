@@ -1,27 +1,28 @@
-# Cost-aware trend-pullback strategy
+# Cost-aware long-term trend strategy
 
 This project is a research bot with an optional, explicitly gated Alpaca automatic execution runner. It evaluates daily bars, places strategy orders only when live mode is enabled, and tracks the positions and orders it opened. It does not promise profits. Backtests are hypothetical: historical data can be wrong, markets change, and live execution adds spreads, latency, partial fills, taxes, and outages.
 
 ## Design goal
 
-The signal model is long-only and uses daily EMA, RSI, and ATR indicators. The automatic stock runner checks it every minute during market hours using the latest quote as a provisional daily close, and can rotate out of a weaker holding when a stronger eligible candidate clears the configured score advantage. This can increase turnover compared with the daily-bar backtest, which does not model intraday signals or portfolio rotation. It is intended for unleveraged stocks first, with spot crypto as an optional higher-risk research experiment. The automatic stock scanner can hold a diversified basket, risks a fixed fraction of equity per position, and refuses to open a position when the order cannot fit the buying-power budget.
+The signal model is long-only and uses daily EMA, RSI, ATR, and a rising 200-day SMA trend filter. Automatic entries, exits, and candidate rankings use completed daily bars; quotes are used for order pricing and broker stop management. The scanner can rotate out of a weaker holding when a stronger eligible candidate clears the configured score advantage. It is intended for unleveraged stocks first, with spot crypto as an optional higher-risk research experiment. The scanner risks a fixed fraction of equity per position and refuses to open a position when the order cannot fit the buying-power budget.
 
 ## Entry
 
-In the backtest, a completed daily close schedules a buy for the next bar's open when all conditions hold. The automatic runner evaluates the same EMA/RSI thresholds with the live quote as a provisional close during regular market hours and can submit an entry during that session:
+In the backtest, a completed daily close schedules a buy for the next bar's open when all conditions hold. The automatic runner uses the same completed-bar signal and submits only during regular market hours:
 
-1. 10-day EMA is above the 30-day EMA: the primary trend is up.
-2. RSI(14) is between 45 and 68: momentum is positive but not yet extremely extended.
-3. ATR(14) exists: volatility is available for sizing and the stop.
+1. The close is above the 200-day SMA, and that average is higher than it was 20 sessions ago: the long-term trend is positive.
+2. 10-day EMA is above the 30-day EMA: the shorter-term trend is also positive.
+3. RSI(14) is between 45 and 68: momentum is positive but not extremely extended.
+4. ATR(14) exists: volatility is available for sizing and the stop.
 
-The backtest's next-open execution avoids look-ahead bias from using a closing price that was not known at order time. The live runner's intraday quote evaluation is not represented by that backtest.
+The backtest's next-open execution avoids look-ahead bias from using a closing price that was not known at order time. Its trailing stop is checked against each day's low before being updated from that day's close, so the close cannot create a stop that is then tested against an earlier low from the same bar.
 
 ## Exit and risk
 
 - Initial stop: entry price minus 2.5 ATR.
 - Trailing stop: the highest closing price since entry minus 2.5 ATR. It only moves upward.
-- Indicator exit: the backtest schedules an exit for the next open if the fast EMA falls below the slow EMA or RSI reaches 74. The live runner submits an exit during market hours when that rule holds at the current quote, and can also exit to rotate into a stronger candidate.
-- Position sizing: the smaller of (a) `riskPerTrade` of current equity divided by the ATR stop distance, (b) `maxPositionPct` of equity, and (c) the remaining portfolio/buying-power budget. The default automatic stock configuration allows up to 95% total long allocation across at most 10 positions, with a 10% per-position cap. Stocks are whole-share by default; crypto can use decimals.
+- Indicator exit: the backtest schedules an exit for the next open when the fast EMA falls below the slow EMA. High RSI alone does not close a winning position. The live runner applies the completed-bar exit during regular market hours and can also exit to rotate into a stronger candidate.
+- Position sizing: the smaller of (a) `riskPerTrade` of current equity divided by the ATR stop distance, (b) `maxPositionPct` of equity, and (c) the remaining portfolio/buying-power budget. The default automatic stock configuration risks 0.5% per trade, allows up to 50% total long allocation across at most 5 positions, with a 10% per-position cap. Stocks are whole-share by default; crypto can use decimals.
 - No leverage, shorting, pyramiding, or overnight financing is modeled.
 
 ## Fees and execution assumptions
