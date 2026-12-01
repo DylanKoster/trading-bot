@@ -95,6 +95,14 @@ Automatic entries are whole-share DAY limit orders with an attached Alpaca OTO s
 
 The runner requires about two years of daily history and a current quote. Alpaca's account permissions, market-data subscription, and asset availability determine whether a request can be served. Orders may be rejected or remain unfilled; preview mode cannot verify broker acceptance.
 
+## Release deployment to DigitalOcean
+
+Publishing a GitHub Release runs `.github/workflows/release-deploy.yml`. Create a `production` environment in the repository and add `SSH_PRIVATE_KEY` as an environment secret. Add `SSH_HOST`, `SSH_USER`, and `SSH_KNOWN_HOSTS` as environment variables. `SSH_KNOWN_HOSTS` should contain the Droplet's SSH host-key line from `ssh-keyscan`; verify its fingerprint through a trusted channel before saving it. The public half of `SSH_PRIVATE_KEY` must already be in the deployment user's `~/.ssh/authorized_keys` on the Droplet.
+
+The separate `.github/workflows/test.yml` pipeline runs on every push to `main`. The release workflow calls that same test pipeline as a required job before connecting to the Droplet, so a failed test prevents the service restart.
+
+The deployment user must be allowed to run `sudo -n systemctl restart trading-bot` without an interactive password. The workflow verifies the SSH host key, restarts the service, and checks that systemd reports it active. It does not upload application files; it assumes the release's code is already available on the Droplet.
+
 ## Configure it
 
 Copy `config/default.json` and change:

@@ -1,0 +1,56 @@
+name: Deploy release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Run test pipeline
+    uses: ./.github/workflows/test.yml
+
+  restart-service:
+    name: Restart trading-bot on DigitalOcean
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - name: Restart service over SSH
+        shell: bash
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ vars.SSH_HOST }}
+          SSH_USER: ${{ vars.SSH_USER }}
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${SSH_PRIVATE_KEY:?Add SSH_PRIVATE_KEY to the production environment secrets}"
+          : "${SSH_HOST:?Add SSH_HOST to the production environment variables}"
+          : "${SSH_USER:?Add SSH_USER to the production environment variables}"
+          : "${SSH_KNOWN_HOSTS:?Add SSH_KNOWN_HOSTS to the production environment variables}"
+
+          key_file="$RUNNER_TEMP/trading-bot-deploy-key"
+          known_hosts_file="$RUNNER_TEMP/trading-bot-known-hosts"
+          trap 'rm -f "$key_file" "$known_hosts_file"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$key_file"
+          chmod 600 "$key_file"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$known_hosts_file"
+          chmod 600 "$known_hosts_file"
+
+          ssh \
+            -i "$key_file" \
+            -p 22 \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$known_hosts_file" \
+            "$SSH_USER@$SSH_HOST" \
+            'sudo -n systemctl restart trading-bot && systemctl is-active --quiet trading-bot'
