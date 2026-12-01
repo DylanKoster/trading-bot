@@ -46,6 +46,5 @@ jobs:
             -p 22 \
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
             "$SSH_USER@$SSH_HOST" \
             'sudo -n systemctl restart trading-bot && systemctl is-active --quiet trading-bot'
